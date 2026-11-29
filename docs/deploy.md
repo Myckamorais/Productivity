@@ -73,7 +73,7 @@
 | Variável | O que colocar |
 |---|---|
 | `DB_URL`, `DB_USER`, `DB_PASSWORD` | Os três valores do Neon (passo 3) |
-| `CORS_ALLOWED_ORIGINS` | Por enquanto `http://localhost:5173`; quando o front for publicado: `https://endereco-do-front,http://localhost:5173` |
+| `CORS_ALLOWED_ORIGINS` | `https://myck-productivity-web.onrender.com,http://localhost:5173` (o front publicado e o local; exato, com `https://` e sem `/` no fim) |
 | `TELEGRAM_BOT_TOKEN` | Token do @BotFather (ou vazio para deixar o bot desligado) |
 | `TELEGRAM_WEBHOOK_URL` | Deixar **vazio** no primeiro deploy (a URL ainda não existe) |
 | `TELEGRAM_WEBHOOK_SECRET` | Um segredo aleatório (como gerar ⬇️) |
