@@ -130,6 +130,13 @@ $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create
 5. Salvar (a Render reinicia a API) e testar pelo front: **Esqueci minha senha** → o e-mail chega com o link
 6. No log da API: **`E-mail de redefinição de senha enviado`**. Se aparecer `Brevo recusou o e-mail: HTTP 401`,
    a chave está errada; `HTTP 400` com *sender* no texto, o remetente não foi verificado
+7. **IPs autorizados da Brevo:** se o log mostrar `HTTP 401 ... unrecognised IP address`, a conta da Brevo só
+   aceita chamadas de IPs liberados. Na Render: serviço → **Connect → Outbound** lista os IPs de saída da região;
+   cadastrar todos em https://app.brevo.com/security/authorised_ips (a Render reveza entre eles), ou desativar
+   o bloqueio por IP nessa mesma página
+
+> Use a chave de **API** (`xkeysib-...`, aba *API Keys*), não a chave SMTP (`xsmtpsib-...`): com a SMTP a Brevo
+> responde `401 Key not found`. Permissão necessária: só envio de e-mails transacionais.
 
 > Sem `BREVO_API_KEY` a API funciona normalmente, só não envia o e-mail (o log avisa). No computador (perfil
 > `dev`), sem a chave no `.env`, o link de redefinição aparece no log, para testar o fluxo sem a Brevo.
@@ -173,6 +180,8 @@ Resultado esperado: `Tests run: 5, Failures: 0`.
 | `JWT_SECRET precisa ter pelo menos 32 caracteres` | Variável vazia (o Blueprint não foi usado; gere uma manualmente) |
 | `TELEGRAM_WEBHOOK_SECRET não configurado` | Bot com URL, mas sem segredo: o webhook não é registrado |
 | Front recebe erro de CORS | O endereço do front não está em `CORS_ALLOWED_ORIGINS` (exato, com `https://` e sem `/` no fim) |
+| `Brevo recusou o e-mail: HTTP 401 ... Key not found` | Chave SMTP (`xsmtpsib-`) no lugar da chave de API (`xkeysib-`), ou chave apagada |
+| `Brevo recusou o e-mail: HTTP 401 ... unrecognised IP address` | IP da Render não autorizado na Brevo (seção 5.1, passo 7) |
 | `E-mail desligado; link de redefinição ... não enviado` | Falta `BREVO_API_KEY` ou `MAIL_FROM_EMAIL` na Render |
 | Deploy falha no *health check* | A API não subiu: o motivo aparece no log antes do `Started` |
 
