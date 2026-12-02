@@ -39,3 +39,11 @@ services:
         sync: false
       - key: TELEGRAM_WEBHOOK_SECRET
         sync: false
+      # "Esqueci minha senha": chave da API da Brevo e remetente verificado nela (segredo só aqui, nunca no Git)
+      - key: BREVO_API_KEY
+        sync: false
+      - key: MAIL_FROM_EMAIL
+        sync: false
+      # Endereço do front publicado: o link do e-mail de redefinição aponta para FRONTEND_URL/redefinir-senha
+      - key: FRONTEND_URL
+        value: https://myck-productivity-web.onrender.com

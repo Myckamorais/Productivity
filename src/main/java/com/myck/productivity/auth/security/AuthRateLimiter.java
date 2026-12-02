@@ -27,12 +27,41 @@ public class AuthRateLimiter {
     private final RateLimiter loginByIp;
     private final RateLimiter registerByIp;
     private final RateLimiter loginFailuresByEmail;
+    private final RateLimiter forgotPasswordByIp;
+    private final RateLimiter forgotPasswordByEmail;
+    private final RateLimiter resetPasswordByIp;
 
     public AuthRateLimiter(RateLimitProperties properties, Clock clock) {
         this.enabled = properties.enabled();
         this.loginByIp = new RateLimiter(properties.loginPerIpPerMinute(), Duration.ofMinutes(1), clock);
         this.registerByIp = new RateLimiter(properties.registerPerIpPerHour(), Duration.ofHours(1), clock);
         this.loginFailuresByEmail = new RateLimiter(properties.loginFailuresPerEmail(), properties.loginLock(), clock);
+        Duration hour = Duration.ofHours(1);
+        this.forgotPasswordByIp = new RateLimiter(properties.forgotPasswordPerIpPerHour(), hour, clock);
+        this.forgotPasswordByEmail = new RateLimiter(properties.forgotPasswordPerEmailPerHour(), hour, clock);
+        this.resetPasswordByIp = new RateLimiter(properties.resetPasswordPerIpPerHour(), hour, clock);
+    }
+
+    /** Conta um pedido de "esqueci minha senha" vindo deste IP; vazio = liberado, senão quanto esperar. */
+    public Optional<Duration> acquireForgotPassword(String ip) {
+        return enabled ? forgotPasswordByIp.tryAcquire(ip) : Optional.empty();
+    }
+
+    /** Conta uma tentativa de redefinir a senha vinda deste IP; vazio = liberada, senão quanto esperar. */
+    public Optional<Duration> acquireResetPassword(String ip) {
+        return enabled ? resetPasswordByIp.tryAcquire(ip) : Optional.empty();
+    }
+
+    /**
+     * Conta um pedido de link para o e-mail e recusa com 429 acima do limite. Conta o e-mail exista ele ou
+     * não, para o 429 não revelar quais e-mails estão cadastrados.
+     */
+    public void checkForgotPasswordAllowed(String email) {
+        if (enabled) {
+            forgotPasswordByEmail.tryAcquire(email).ifPresent(wait -> {
+                throw new TooManyRequestsException(wait);
+            });
+        }
     }
 
     /** Conta uma chamada de login vinda deste IP; vazio = liberada, senão quanto esperar. */

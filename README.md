@@ -16,6 +16,7 @@ O front-end (React) fica em um repositório separado: [Productivity-web](https:/
 ## Funcionalidades
 
 - **Conta com login e senha:** cada usuário vê somente os próprios dados. Autenticação por JWT.
+- **Esqueci minha senha:** link de uso único por e-mail (Brevo), válido por 30 minutos, guardado só como hash.
 - **Categorias:** áreas da vida (ex.: estudos, trabalho), com cor própria.
 - **Metas:** agrupadores de tarefas com prazo e progresso.
 - **Tarefas:** criação, filtros por status, categoria, meta e datas, e paginação.
@@ -84,6 +85,8 @@ A API sobe em `http://localhost:8080`. Abra `http://localhost:8080/swagger-ui.ht
 | `JWT_EXPIRATION_MINUTES` | Validade do token, em minutos (padrão 60) |
 | `CORS_ALLOWED_ORIGINS` | Endereços do front que podem chamar a API (padrão `http://localhost:5173`) |
 | `TELEGRAM_BOT_TOKEN` | Token do bot. Sem ele, o bot fica desligado e o resto funciona normalmente |
+| `BREVO_API_KEY`, `MAIL_FROM_EMAIL` | Envio do e-mail de "esqueci minha senha". Sem eles, o envio fica desligado (no perfil dev o link aparece no log) |
+| `FRONTEND_URL` | Endereço do front, usado no link do e-mail (padrão `http://localhost:5173`) |
 
 O arquivo `.env.example` lista todas, com comentários.
 
@@ -105,7 +108,7 @@ O arquivo `.env.example` lista todas, com comentários.
 
 | Área | Endpoints |
 |---|---|
-| Autenticação | `POST /auth/register`, `POST /auth/login` |
+| Autenticação | `POST /auth/register`, `POST /auth/login`, `POST /auth/forgot-password`, `POST /auth/reset-password` |
 | Usuário | `GET /users/me`, `PUT /users/me/settings` |
 | Categorias | `/categories` (CRUD) |
 | Metas | `/goals` (CRUD) |

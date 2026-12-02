@@ -24,7 +24,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "app.rate-limit.login-per-ip-per-minute=8",
         "app.rate-limit.register-per-ip-per-hour=3",
         "app.rate-limit.login-failures-per-email=3",
-        "app.rate-limit.login-lock=PT15M"})
+        "app.rate-limit.login-lock=PT15M",
+        "app.rate-limit.forgot-password-per-ip-per-hour=4",
+        "app.rate-limit.forgot-password-per-email-per-hour=2",
+        "app.rate-limit.reset-password-per-ip-per-hour=3"})
 class RateLimitIT extends AbstractIntegrationTest {
 
     private static final String SENHA = "senha-segura-123";
@@ -125,6 +128,53 @@ class RateLimitIT extends AbstractIntegrationTest {
         // When / Then: a 9ª do mesmo IP é recusada antes de qualquer consulta
         logar("varredura9@exemplo.com", "qualquer", "10.6.0.1").andExpect(status().isTooManyRequests());
         logar("varredura9@exemplo.com", "qualquer", "10.6.0.2").andExpect(status().isUnauthorized());
+    }
+
+    private ResultActions pedirLink(String email, String ip) throws Exception {
+        return mockMvc.perform(post("/auth/forgot-password").with(doIp(ip))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\": \"" + email + "\"}"));
+    }
+
+    private ResultActions redefinir(String ip) throws Exception {
+        return mockMvc.perform(post("/auth/reset-password").with(doIp(ip))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\": \"codigo-invalido\", \"newPassword\": \"senha-nova-456\"}"));
+    }
+
+    @Test
+    void deveLimitarPedidosDeLinkParaOMesmoEmailMesmoQueEleNaoExista() throws Exception {
+        // E-mail inexistente conta igual: senão, ver quem chega no 429 revelaria quem tem conta
+        pedirLink("fabio.link@exemplo.com", "10.8.0.1").andExpect(status().isAccepted());
+        pedirLink("fabio.link@exemplo.com", "10.8.0.2").andExpect(status().isAccepted());
+
+        pedirLink("FABIO.link@exemplo.com", "10.8.0.3")
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().exists("Retry-After"));
+        // Outro e-mail segue normal
+        pedirLink("gabi.link@exemplo.com", "10.8.0.3").andExpect(status().isAccepted());
+    }
+
+    @Test
+    void deveLimitarPedidosDeLinkPorIp() throws Exception {
+        // Given: 4 pedidos (o limite por hora), cada um para um e-mail diferente
+        for (int i = 0; i < 4; i++) {
+            pedirLink("varredura.link" + i + "@exemplo.com", "10.9.0.1").andExpect(status().isAccepted());
+        }
+
+        // When / Then
+        pedirLink("varredura.link9@exemplo.com", "10.9.0.1").andExpect(status().isTooManyRequests());
+        pedirLink("varredura.link9@exemplo.com", "10.9.0.2").andExpect(status().isAccepted());
+    }
+
+    @Test
+    void deveLimitarTentativasDeRedefinirPorIp() throws Exception {
+        for (int i = 0; i < 3; i++) {
+            redefinir("10.10.0.1").andExpect(status().isBadRequest());
+        }
+
+        redefinir("10.10.0.1").andExpect(status().isTooManyRequests());
+        redefinir("10.10.0.2").andExpect(status().isBadRequest());
     }
 
     @Test

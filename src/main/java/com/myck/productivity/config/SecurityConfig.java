@@ -30,10 +30,11 @@ import java.util.List;
 
 /**
  * Segurança da API: autenticação por JWT, sem sessão. Tudo é protegido por padrão;
- * só o cadastro, o login, o health e a documentação são públicos.
+ * só o cadastro, o login, o "esqueci minha senha", o health e a documentação são públicos.
  */
 @Configuration
-@EnableConfigurationProperties({JwtProperties.class, CorsProperties.class, RateLimitProperties.class})
+@EnableConfigurationProperties({JwtProperties.class, CorsProperties.class, RateLimitProperties.class,
+        PasswordResetProperties.class})
 public class SecurityConfig {
 
     @Bean
@@ -49,8 +50,9 @@ public class SecurityConfig {
                 // CSRF protege sessões baseadas em cookie; com token no header, não se aplica
                 .csrf(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> auth
-                        // Cadastro e login: quem chama ainda não tem token
-                        .requestMatchers(HttpMethod.POST, "/auth/register", "/auth/login").permitAll()
+                        // Cadastro, login e "esqueci minha senha": quem chama ainda não tem token (ou perdeu o acesso)
+                        .requestMatchers(HttpMethod.POST, "/auth/register", "/auth/login",
+                                "/auth/forgot-password", "/auth/reset-password").permitAll()
                         // Webhook do Telegram: quem chama é o Telegram, sem JWT; a rota confere o segredo no header
                         .requestMatchers(HttpMethod.POST, "/telegram/webhook").permitAll()
                         // Health sem login, para a hospedagem e o Docker verificarem se a app está de pé

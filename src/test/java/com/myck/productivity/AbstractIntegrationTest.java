@@ -30,6 +30,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "app.telegram.mode=webhook",
         "app.telegram.webhook-url=",
         "app.telegram.expiry-check-interval=PT24H",
+        // Mesmo motivo: com a chave da Brevo do .env, os testes mandariam e-mails de verdade
+        "app.mail.brevo-api-key=",
         // Os testes cadastram e logam centenas de usuários do mesmo IP; o limite é testado à parte (RateLimitIT)
         "app.rate-limit.enabled=false"})
 public abstract class AbstractIntegrationTest {

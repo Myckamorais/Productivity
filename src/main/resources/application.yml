@@ -43,6 +43,24 @@ app:
     # 5 senhas erradas seguidas para o mesmo e-mail bloqueiam o login dele por 15 minutos
     login-failures-per-email: 5
     login-lock: PT15M
+    # "Esqueci minha senha": pedidos de link por IP e por e-mail, e tentativas de redefinir por IP (por hora)
+    forgot-password-per-ip-per-hour: 10
+    forgot-password-per-email-per-hour: 3
+    reset-password-per-ip-per-hour: 20
+  mail:
+    # Envio pela API da Brevo. Sem chave (ou sem remetente) o envio fica desligado e o resto da API funciona
+    brevo-api-key: ${BREVO_API_KEY:}
+    # Remetente verificado no painel da Brevo (Senders & IP > Senders)
+    from-email: ${MAIL_FROM_EMAIL:}
+    from-name: ${MAIL_FROM_NAME:Myck Productivity}
+    api-url: https://api.brevo.com
+  password-reset:
+    # Endereço do front: o link do e-mail abre {frontend-url}/redefinir-senha
+    frontend-url: ${FRONTEND_URL:http://localhost:5173}
+    # O link vale por 30 minutos depois de pedido
+    token-validity: PT30M
+    # Nunca escrever o link no log fora do dev (ele dá acesso à conta)
+    log-link-when-mail-off: false
   jwt:
     # Segredo só por variável de ambiente (sem valor padrão, para a app não subir com segredo fraco por esquecimento)
     secret: ${JWT_SECRET}
@@ -84,6 +102,9 @@ app:
   telegram:
     # No computador não há URL pública para o webhook: a API busca as mensagens do bot
     mode: ${TELEGRAM_MODE:polling}
+  password-reset:
+    # Sem BREVO_API_KEY no .env, o link de redefinição aparece no log, para testar o fluxo localmente
+    log-link-when-mail-off: true
 
 management:
   endpoint:

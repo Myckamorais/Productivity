@@ -16,9 +16,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.function.SingletonSupplier;
 
-import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+
+import static com.myck.productivity.common.Texts.normalizeEmail;
 
 @Service
 public class AuthService {
@@ -89,11 +90,6 @@ public class AuthService {
         }
         rateLimiter.loginSucceeded(email);
         return new AuthResponse(jwtService.generateToken(user.get()), BEARER, jwtService.expiresInSeconds());
-    }
-
-    // Minúsculas e sem espaços nas pontas, para o mesmo e-mail digitado de formas diferentes ser um só
-    private static String normalizeEmail(String email) {
-        return email.trim().toLowerCase(Locale.ROOT);
     }
 
     private static BusinessException emailAlreadyRegistered() {
