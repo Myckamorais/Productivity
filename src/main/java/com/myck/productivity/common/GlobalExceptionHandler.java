@@ -52,6 +52,14 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 .body(body(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage(), request.getRequestURI(), null));
     }
 
+    /** Campo inválido verificado no service: 400 no mesmo formato do Bean Validation. */
+    @ExceptionHandler(FieldValidationException.class)
+    public ResponseEntity<ErrorResponse> handleFieldValidation(FieldValidationException ex,
+            HttpServletRequest request) {
+        return build(HttpStatus.BAD_REQUEST, "Dados inválidos.", request.getRequestURI(),
+                List.of(new ErrorResponse.FieldError(ex.getField(), ex.getMessage())));
+    }
+
     /** Regra de negócio violada: usa o status definido pela própria exceção. */
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ErrorResponse> handleBusiness(BusinessException ex, HttpServletRequest request) {

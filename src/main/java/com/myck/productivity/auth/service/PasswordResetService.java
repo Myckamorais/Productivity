@@ -80,7 +80,8 @@ public class PasswordResetService {
 
     /**
      * Troca a senha usando o código do link. Código desconhecido, já usado ou vencido dá a mesma resposta (400),
-     * sem dizer qual foi o caso. O código é apagado no uso (uso único), e o bloqueio de login por senhas
+     * sem dizer qual foi o caso. O código é apagado no uso (uso único), os logins abertos com a senha antiga
+     * caem, e o bloqueio de login por senhas
      * erradas daquele e-mail é liberado: quem acabou de provar que acessa o e-mail pode entrar na hora.
      */
     @Transactional
@@ -91,7 +92,8 @@ public class PasswordResetService {
                 // some no próximo pedido do usuário, que a substitui
                 .orElseThrow(PasswordResetService::invalidLink);
         User user = userRepository.findById(reset.getUserId()).orElseThrow(PasswordResetService::invalidLink);
-        user.setPasswordHash(passwordEncoder.encode(newPassword));
+        // Também marca a data da troca: sessões abertas com a senha antiga deixam de valer
+        user.changePassword(passwordEncoder.encode(newPassword), clock.instant());
         tokenRepository.delete(reset);
         rateLimiter.loginSucceeded(user.getEmail());
     }

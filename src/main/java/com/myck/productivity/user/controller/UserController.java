@@ -1,6 +1,9 @@
 package com.myck.productivity.user.controller;
 
+import com.myck.productivity.auth.dto.AuthResponse;
+import com.myck.productivity.auth.dto.ChangePasswordRequest;
 import com.myck.productivity.auth.security.AuthenticatedUser;
+import com.myck.productivity.auth.service.AuthService;
 import com.myck.productivity.user.dto.UserResponse;
 import com.myck.productivity.user.dto.UserSettingsRequest;
 import com.myck.productivity.user.service.UserService;
@@ -17,9 +20,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class UserController {
 
     private final UserService userService;
+    private final AuthService authService;
 
-    public UserController(UserService userService) {
+    public UserController(UserService userService, AuthService authService) {
         this.userService = userService;
+        this.authService = authService;
     }
 
     /** Retorna os dados do usuário dono do token, incluindo fuso e meta diária de foco. */
@@ -33,5 +38,15 @@ public class UserController {
     public UserResponse updateSettings(@AuthenticationPrincipal AuthenticatedUser principal,
             @Valid @RequestBody UserSettingsRequest request) {
         return userService.updateSettings(principal.id(), request);
+    }
+
+    /**
+     * Troca a senha do usuário logado e devolve um token novo; os tokens emitidos antes deixam de valer.
+     * Senha atual incorreta ou nova igual à atual retornam 400 com o campo em fieldErrors.
+     */
+    @PutMapping("/me/password")
+    public AuthResponse changePassword(@AuthenticationPrincipal AuthenticatedUser principal,
+            @Valid @RequestBody ChangePasswordRequest request) {
+        return authService.changePassword(principal.id(), request);
     }
 }

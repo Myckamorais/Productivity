@@ -49,6 +49,11 @@ public class User {
     @Column(name = "daily_focus_goal_minutes")
     private Integer dailyFocusGoalMinutes;
 
+    // Última troca de senha; tokens emitidos antes dela deixam de valer. Nula se a senha nunca foi trocada
+    @Setter(lombok.AccessLevel.NONE)
+    @Column(name = "password_changed_at")
+    private Instant passwordChangedAt;
+
     /** Fuso usado quando o usuário não informa um. */
     public static final String DEFAULT_TIME_ZONE = "America/Sao_Paulo";
 
@@ -56,6 +61,16 @@ public class User {
         this.name = name;
         this.email = email;
         this.passwordHash = passwordHash;
+    }
+
+    /**
+     * Troca a senha e marca o instante da troca, o que invalida os tokens emitidos antes.
+     * Truncado em segundos porque o "emitido em" (iat) do JWT só tem segundos: um token novo, emitido logo
+     * depois da troca e no mesmo segundo, precisa continuar valendo.
+     */
+    public void changePassword(String newPasswordHash, Instant now) {
+        this.passwordHash = newPasswordHash;
+        this.passwordChangedAt = now.truncatedTo(ChronoUnit.SECONDS);
     }
 
     /** O fuso do usuário como ZoneId, pronto para os cálculos de data. */

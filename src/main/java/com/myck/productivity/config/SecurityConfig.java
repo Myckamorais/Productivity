@@ -3,6 +3,7 @@ package com.myck.productivity.config;
 import com.myck.productivity.auth.security.AuthRateLimitFilter;
 import com.myck.productivity.auth.security.AuthRateLimiter;
 import com.myck.productivity.auth.security.JwtAuthenticationFilter;
+import com.myck.productivity.auth.security.PasswordChangeTokenCheck;
 import com.myck.productivity.auth.security.SecurityErrorHandler;
 import com.myck.productivity.auth.service.JwtService;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -40,6 +41,7 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtService jwtService,
             SecurityErrorHandler securityErrorHandler, AuthRateLimiter authRateLimiter,
+            PasswordChangeTokenCheck passwordChangeCheck,
             @Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver) {
         http
                 // CORS antes de tudo: o preflight (OPTIONS) do navegador não leva token e precisa ser respondido
@@ -65,8 +67,10 @@ public class SecurityConfig {
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint(securityErrorHandler)
                         .accessDeniedHandler(securityErrorHandler))
-                // O filtro JWT roda antes do filtro de login padrão, para já chegar autenticado na autorização
-                .addFilterBefore(new JwtAuthenticationFilter(jwtService), UsernamePasswordAuthenticationFilter.class)
+                // O filtro JWT roda antes do filtro de login padrão, para já chegar autenticado na autorização.
+                // Também recusa tokens emitidos antes da última troca de senha (sessões antigas derrubadas)
+                .addFilterBefore(new JwtAuthenticationFilter(jwtService, passwordChangeCheck),
+                        UsernamePasswordAuthenticationFilter.class)
                 // Limite de tentativas no login/cadastro antes do filtro JWT: barra o excesso antes de qualquer
                 // trabalho (corpo, banco, BCrypt)
                 .addFilterBefore(new AuthRateLimitFilter(authRateLimiter, resolver), JwtAuthenticationFilter.class);

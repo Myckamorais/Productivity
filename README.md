@@ -17,6 +17,7 @@ O front-end (React) fica em um repositório separado: [Productivity-web](https:/
 
 - **Conta com login e senha:** cada usuário vê somente os próprios dados. Autenticação por JWT.
 - **Esqueci minha senha:** link de uso único por e-mail (Brevo), válido por 30 minutos, guardado só como hash.
+- **Alterar senha:** troca logado conferindo a senha atual; trocar a senha (por aqui ou pelo e-mail) derruba as sessões abertas com a antiga.
 - **Categorias:** áreas da vida (ex.: estudos, trabalho), com cor própria.
 - **Metas:** agrupadores de tarefas com prazo e progresso.
 - **Tarefas:** criação, filtros por status, categoria, meta e datas, e paginação.
@@ -109,7 +110,7 @@ O arquivo `.env.example` lista todas, com comentários.
 | Área | Endpoints |
 |---|---|
 | Autenticação | `POST /auth/register`, `POST /auth/login`, `POST /auth/forgot-password`, `POST /auth/reset-password` |
-| Usuário | `GET /users/me`, `PUT /users/me/settings` |
+| Usuário | `GET /users/me`, `PUT /users/me/settings`, `PUT /users/me/password` |
 | Categorias | `/categories` (CRUD) |
 | Metas | `/goals` (CRUD) |
 | Tarefas | `/tasks` (CRUD), `PATCH /tasks/{id}/complete` |

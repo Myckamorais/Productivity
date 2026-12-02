@@ -1,6 +1,8 @@
 package com.myck.productivity;
 
 import com.jayway.jsonpath.JsonPath;
+import com.myck.productivity.auth.service.JwtService;
+import com.myck.productivity.config.JwtProperties;
 import com.myck.productivity.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -11,6 +13,9 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+
+import java.time.Clock;
+import java.time.Duration;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -73,6 +78,17 @@ public abstract class AbstractIntegrationTest {
     protected String novoUsuario(String nome, String email) throws Exception {
         registrar(nome, email, "senha-segura-123");
         return "Bearer " + logar(email, "senha-segura-123");
+    }
+
+    /**
+     * Header Authorization com um token legítimo do usuário, emitido 10 segundos atrás (uma sessão aberta antes
+     * de uma troca de senha). Feito com um relógio atrasado porque o "emitido em" do JWT só tem segundos: um
+     * login no mesmo segundo da troca continua valendo, e o teste ficaria dependente do instante em que roda.
+     */
+    protected String tokenEmitidoHaDezSegundos(String email) {
+        JwtService atrasado = new JwtService(new JwtProperties(JWT_SECRET, 60),
+                Clock.offset(Clock.systemUTC(), Duration.ofSeconds(-10)));
+        return "Bearer " + atrasado.generateToken(userRepository.findByEmail(email).orElseThrow());
     }
 
     /** Cria uma categoria pela API e devolve o id. */

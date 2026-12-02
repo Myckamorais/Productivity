@@ -8,6 +8,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -27,7 +28,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -190,5 +193,37 @@ class PasswordResetIT extends AbstractIntegrationTest {
         // Sem header Authorization: quem esqueceu a senha não tem token
         pedirLink("qualquer@exemplo.com").andExpect(status().isAccepted());
         redefinir("x", NOVA_SENHA).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void deveDerrubarAsSessoesAbertasAoRedefinirASenha() throws Exception {
+        // Given: sessão aberta antes (ex.: alguém que pegou a senha e está logado)
+        registrar("Gil", "gil@exemplo.com", SENHA);
+        String sessaoAntiga = tokenEmitidoHaDezSegundos("gil@exemplo.com");
+        pedirLink("gil@exemplo.com").andExpect(status().isAccepted());
+
+        // When
+        redefinir(codigoDoEmailEnviadoPara("gil@exemplo.com"), NOVA_SENHA).andExpect(status().isNoContent());
+
+        // Then
+        mockMvc.perform(get("/users/me").header(HttpHeaders.AUTHORIZATION, sessaoAntiga))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void deveCancelarOLinkPendenteQuandoASenhaETrocadaLogado() throws Exception {
+        // Given: link pedido e, antes de usá-lo, a pessoa troca a senha logada
+        registrar("Hugo", "hugo@exemplo.com", SENHA);
+        String auth = "Bearer " + logar("hugo@exemplo.com", SENHA);
+        pedirLink("hugo@exemplo.com").andExpect(status().isAccepted());
+        String codigo = codigoDoEmailEnviadoPara("hugo@exemplo.com");
+        mockMvc.perform(put("/users/me/password")
+                        .header(HttpHeaders.AUTHORIZATION, auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\": \"" + SENHA + "\", \"newPassword\": \"" + NOVA_SENHA + "\"}"))
+                .andExpect(status().isOk());
+
+        // When / Then: o link antigo não serve mais
+        redefinir(codigo, "outra-senha-789").andExpect(status().isBadRequest());
     }
 }

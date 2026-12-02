@@ -41,6 +41,31 @@ class JwtServiceTest {
     }
 
     @Test
+    void deveInformarQuandoOTokenFoiEmitidoComPrecisaoDeSegundos() {
+        // Given: relógio fixo com milissegundos; o JWT guarda o "emitido em" (iat) só em segundos
+        JwtService comRelogioFixo = new JwtService(new JwtProperties(SEGREDO, 60),
+                Clock.fixed(Instant.parse("2026-12-02T12:00:00.750Z"), ZoneOffset.UTC));
+
+        // When
+        JwtService.ParsedToken lido = comRelogioFixo.parseToken(comRelogioFixo.generateToken(UserFactory.comId(42L)));
+
+        // Then
+        assertThat(lido.issuedAt()).isEqualTo(Instant.parse("2026-12-02T12:00:00Z"));
+        assertThat(lido.user().id()).isEqualTo(42L);
+    }
+
+    @Test
+    void deveRejeitarTokenSemDataDeEmissao() {
+        // Token assinado com o segredo certo, mas sem iat: não dá para saber se é anterior a uma troca de senha
+        String semEmissao = Jwts.builder().subject("42")
+                .expiration(Date.from(Instant.now().plusSeconds(600)))
+                .signWith(Keys.hmacShaKeyFor(SEGREDO.getBytes(StandardCharsets.UTF_8)))
+                .compact();
+
+        assertThatThrownBy(() -> jwtService.parse(semEmissao)).isInstanceOf(JwtException.class);
+    }
+
+    @Test
     void deveInformarAValidadeEmSegundos() {
         assertThat(jwtService.expiresInSeconds()).isEqualTo(3600);
     }
@@ -92,6 +117,7 @@ class JwtServiceTest {
         // Given: assinado com o segredo certo, mas o subject não é numérico (não foi emitido por esta API)
         String token = Jwts.builder()
                 .subject("ana@exemplo.com")
+                .issuedAt(new Date())
                 .expiration(Date.from(Instant.now().plus(Duration.ofMinutes(5))))
                 .signWith(Keys.hmacShaKeyFor(SEGREDO.getBytes(StandardCharsets.UTF_8)))
                 .compact();

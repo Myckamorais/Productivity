@@ -1,10 +1,14 @@
 package com.myck.productivity.auth;
 
 import com.myck.productivity.auth.dto.AuthResponse;
+import com.myck.productivity.common.ResourceNotFoundException;
+import com.myck.productivity.common.FieldValidationException;
+import com.myck.productivity.auth.dto.ChangePasswordRequest;
 import com.myck.productivity.auth.dto.LoginRequest;
 import com.myck.productivity.auth.dto.RegisterRequest;
 import com.myck.productivity.auth.service.AuthService;
 import com.myck.productivity.auth.service.JwtService;
+import com.myck.productivity.auth.repository.PasswordResetTokenRepository;
 import com.myck.productivity.auth.security.AuthRateLimiter;
 import com.myck.productivity.common.BusinessException;
 import com.myck.productivity.common.TooManyRequestsException;
@@ -23,7 +27,10 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -39,6 +46,8 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class AuthServiceTest {
 
+    private static final Instant AGORA = Instant.parse("2026-12-02T12:00:00.750Z");
+
     @Mock
     private UserRepository userRepository;
     @Mock
@@ -47,12 +56,15 @@ class AuthServiceTest {
     private JwtService jwtService;
     @Mock
     private AuthRateLimiter rateLimiter;
+    @Mock
+    private PasswordResetTokenRepository resetTokenRepository;
 
     private AuthService authService;
 
     @BeforeEach
     void setUp() {
-        authService = new AuthService(userRepository, passwordEncoder, jwtService, new UserMapper(), rateLimiter);
+        authService = new AuthService(userRepository, passwordEncoder, jwtService, new UserMapper(), rateLimiter,
+                resetTokenRepository, Clock.fixed(AGORA, ZoneOffset.UTC));
     }
 
     // ---------- register ----------
@@ -242,5 +254,84 @@ class AuthServiceTest {
                 .isInstanceOfSatisfying(TooManyRequestsException.class,
                         e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS));
         verifyNoInteractions(userRepository, passwordEncoder, jwtService);
+    }
+
+    // ---------- changePassword ----------
+
+    private static ChangePasswordRequest troca(String atual, String nova) {
+        return new ChangePasswordRequest(atual, nova);
+    }
+
+    @Test
+    void deveTrocarASenhaMarcarAHoraDaTrocaEDevolverUmTokenNovo() {
+        // Given
+        User ana = UserFactory.comId(7L);
+        when(userRepository.findById(7L)).thenReturn(Optional.of(ana));
+        when(passwordEncoder.matches("senha-atual-123", "$2a$10$hashDeTeste")).thenReturn(true);
+        when(passwordEncoder.matches("senha-nova-456", "$2a$10$hashDeTeste")).thenReturn(false);
+        when(passwordEncoder.encode("senha-nova-456")).thenReturn("hash-novo");
+        when(jwtService.generateToken(ana)).thenReturn("token-novo");
+        when(jwtService.expiresInSeconds()).thenReturn(3600L);
+
+        // When
+        AuthResponse resposta = authService.changePassword(7L, troca("senha-atual-123", "senha-nova-456"));
+
+        // Then: hora da troca em segundos (precisão do iat do JWT), link pendente cancelado, bloqueio zerado
+        assertThat(ana.getPasswordHash()).isEqualTo("hash-novo");
+        assertThat(ana.getPasswordChangedAt()).isEqualTo(Instant.parse("2026-12-02T12:00:00Z"));
+        assertThat(resposta.accessToken()).isEqualTo("token-novo");
+        assertThat(resposta.tokenType()).isEqualTo("Bearer");
+        verify(resetTokenRepository).deleteById(7L);
+        verify(rateLimiter).checkLoginAllowed("ana@exemplo.com");
+        verify(rateLimiter).loginSucceeded("ana@exemplo.com");
+    }
+
+    @Test
+    void deveRecusarSenhaAtualIncorretaNoCampoEContarComoFalhaDeLogin() {
+        User ana = UserFactory.comId(7L);
+        when(userRepository.findById(7L)).thenReturn(Optional.of(ana));
+        when(passwordEncoder.matches("errada", "$2a$10$hashDeTeste")).thenReturn(false);
+
+        assertThatThrownBy(() -> authService.changePassword(7L, troca("errada", "senha-nova-456")))
+                .isInstanceOf(FieldValidationException.class)
+                .hasMessage("Senha atual incorreta.")
+                .extracting(e -> ((FieldValidationException) e).getField()).isEqualTo("currentPassword");
+        verify(rateLimiter).loginFailed("ana@exemplo.com");
+        assertThat(ana.getPasswordHash()).isEqualTo("$2a$10$hashDeTeste");
+        assertThat(ana.getPasswordChangedAt()).isNull();
+        verifyNoInteractions(resetTokenRepository, jwtService);
+    }
+
+    @Test
+    void deveRecusarNovaSenhaIgualAAtual() {
+        User ana = UserFactory.comId(7L);
+        when(userRepository.findById(7L)).thenReturn(Optional.of(ana));
+        when(passwordEncoder.matches("senha-atual-123", "$2a$10$hashDeTeste")).thenReturn(true);
+
+        assertThatThrownBy(() -> authService.changePassword(7L, troca("senha-atual-123", "senha-atual-123")))
+                .isInstanceOf(FieldValidationException.class)
+                .hasMessage("A nova senha deve ser diferente da atual.")
+                .extracting(e -> ((FieldValidationException) e).getField()).isEqualTo("newPassword");
+        verify(passwordEncoder, never()).encode(anyString());
+        verify(rateLimiter, never()).loginFailed(anyString());
+    }
+
+    @Test
+    void deveRecusarComBloqueioAntesDeConferirASenhaAtual() {
+        when(userRepository.findById(7L)).thenReturn(Optional.of(UserFactory.comId(7L)));
+        doThrow(new TooManyRequestsException(Duration.ofMinutes(15)))
+                .when(rateLimiter).checkLoginAllowed("ana@exemplo.com");
+
+        assertThatThrownBy(() -> authService.changePassword(7L, troca("senha-atual-123", "senha-nova-456")))
+                .isInstanceOf(TooManyRequestsException.class);
+        verifyNoInteractions(passwordEncoder);
+    }
+
+    @Test
+    void deveResponder404QuandoAContaNaoExisteMais() {
+        when(userRepository.findById(7L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> authService.changePassword(7L, troca("senha-atual-123", "senha-nova-456")))
+                .isInstanceOf(ResourceNotFoundException.class);
     }
 }

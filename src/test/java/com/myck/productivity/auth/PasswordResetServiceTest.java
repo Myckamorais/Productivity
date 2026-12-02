@@ -155,6 +155,8 @@ class PasswordResetServiceTest {
 
         // Then
         assertThat(ana.getPasswordHash()).isEqualTo("hash-novo");
+        // A troca derruba as sessões abertas com a senha antiga
+        assertThat(ana.getPasswordChangedAt()).isEqualTo(AGORA);
         verify(tokenRepository).delete(pedido);
         verify(rateLimiter).loginSucceeded("ana@exemplo.com");
     }

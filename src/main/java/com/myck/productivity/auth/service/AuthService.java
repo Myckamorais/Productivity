@@ -1,10 +1,14 @@
 package com.myck.productivity.auth.service;
 
 import com.myck.productivity.auth.dto.AuthResponse;
+import com.myck.productivity.auth.dto.ChangePasswordRequest;
 import com.myck.productivity.auth.dto.LoginRequest;
 import com.myck.productivity.auth.dto.RegisterRequest;
+import com.myck.productivity.auth.repository.PasswordResetTokenRepository;
 import com.myck.productivity.auth.security.AuthRateLimiter;
 import com.myck.productivity.common.BusinessException;
+import com.myck.productivity.common.FieldValidationException;
+import com.myck.productivity.common.ResourceNotFoundException;
 import com.myck.productivity.user.dto.UserResponse;
 import com.myck.productivity.user.entity.User;
 import com.myck.productivity.user.mapper.UserMapper;
@@ -16,6 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.function.SingletonSupplier;
 
+import java.time.Clock;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -31,17 +36,22 @@ public class AuthService {
     private final JwtService jwtService;
     private final UserMapper userMapper;
     private final AuthRateLimiter rateLimiter;
+    private final PasswordResetTokenRepository resetTokenRepository;
+    private final Clock clock;
     // Hash BCrypt de uma senha aleatória, com o mesmo custo dos hashes reais. Gerado só na primeira vez que
     // for preciso (gerar custa o mesmo que conferir; não vale atrasar a subida da aplicação por isso)
     private final SingletonSupplier<String> dummyHash;
 
     public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder,
-            JwtService jwtService, UserMapper userMapper, AuthRateLimiter rateLimiter) {
+            JwtService jwtService, UserMapper userMapper, AuthRateLimiter rateLimiter,
+            PasswordResetTokenRepository resetTokenRepository, Clock clock) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.userMapper = userMapper;
         this.rateLimiter = rateLimiter;
+        this.resetTokenRepository = resetTokenRepository;
+        this.clock = clock;
         this.dummyHash = SingletonSupplier.of(() -> passwordEncoder.encode(UUID.randomUUID().toString()));
     }
 
@@ -90,6 +100,34 @@ public class AuthService {
         }
         rateLimiter.loginSucceeded(email);
         return new AuthResponse(jwtService.generateToken(user.get()), BEARER, jwtService.expiresInSeconds());
+    }
+
+    /**
+     * Troca a senha do usuário logado, conferindo a senha atual. Regras:
+     * <ul>
+     *   <li>Senha atual errada conta como uma senha errada no login (mesmo bloqueio de 5 erros → 15 min): quem
+     *       roubou um token não pode usar esta rota para adivinhar a senha sem limite.</li>
+     *   <li>A nova precisa ser diferente da atual.</li>
+     *   <li>A troca derruba as sessões abertas com a senha antiga (tokens emitidos antes) e cancela um link de
+     *       "esqueci minha senha" pendente; um token novo é devolvido para este navegador continuar logado.</li>
+     * </ul>
+     */
+    @Transactional
+    public AuthResponse changePassword(Long userId, ChangePasswordRequest request) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Usuário não encontrado."));
+        rateLimiter.checkLoginAllowed(user.getEmail());
+        if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
+            rateLimiter.loginFailed(user.getEmail());
+            throw new FieldValidationException("currentPassword", "Senha atual incorreta.");
+        }
+        if (passwordEncoder.matches(request.newPassword(), user.getPasswordHash())) {
+            throw new FieldValidationException("newPassword", "A nova senha deve ser diferente da atual.");
+        }
+        user.changePassword(passwordEncoder.encode(request.newPassword()), clock.instant());
+        resetTokenRepository.deleteById(user.getId());
+        rateLimiter.loginSucceeded(user.getEmail());
+        return new AuthResponse(jwtService.generateToken(user), BEARER, jwtService.expiresInSeconds());
     }
 
     private static BusinessException emailAlreadyRegistered() {

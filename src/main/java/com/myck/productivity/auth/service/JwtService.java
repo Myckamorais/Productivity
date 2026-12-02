@@ -54,6 +54,14 @@ public class JwtService {
      * Lança JwtException (ou IllegalArgumentException, se o token vier vazio) quando for inválido ou expirado.
      */
     public AuthenticatedUser parse(String token) {
+        return parseToken(token).user();
+    }
+
+    /**
+     * Como {@link #parse}, mas devolve também quando o token foi emitido, usado para recusar tokens
+     * anteriores à última troca de senha.
+     */
+    public ParsedToken parseToken(String token) {
         Claims claims = Jwts.parser()
                 .verifyWith(key)
                 // Usa o mesmo relógio do restante da app, o que também permite testar expiração
@@ -61,11 +69,20 @@ public class JwtService {
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();
+        if (claims.getIssuedAt() == null) {
+            throw new JwtException("Token sem data de emissão.");
+        }
         try {
-            return new AuthenticatedUser(Long.valueOf(claims.getSubject()), claims.get("email", String.class));
+            AuthenticatedUser user = new AuthenticatedUser(Long.valueOf(claims.getSubject()),
+                    claims.get("email", String.class));
+            return new ParsedToken(user, claims.getIssuedAt().toInstant());
         } catch (NumberFormatException e) {
             throw new JwtException("Subject do token não é um id válido.", e);
         }
+    }
+
+    /** Token já validado: o usuário e quando o token foi emitido (precisão de segundos, como no JWT). */
+    public record ParsedToken(AuthenticatedUser user, Instant issuedAt) {
     }
 
     /** Validade do token em segundos, informada ao cliente no login. */

@@ -10,6 +10,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -175,6 +176,26 @@ class RateLimitIT extends AbstractIntegrationTest {
 
         redefinir("10.10.0.1").andExpect(status().isTooManyRequests());
         redefinir("10.10.0.2").andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void deveContarSenhaAtualErradaNaTrocaDeSenhaComoFalhaDeLogin() throws Exception {
+        // Given: 3 senhas atuais erradas (o limite) na troca de senha, com o token de uma sessão aberta
+        String auth = novoUsuarioDoIp("ivo.troca@exemplo.com", "10.11.0.1");
+        for (int i = 0; i < 3; i++) {
+            trocarSenha(auth, "errada-" + i).andExpect(status().isBadRequest());
+        }
+
+        // When / Then: bloqueado na troca e no login, mesmo com a senha certa
+        trocarSenha(auth, SENHA).andExpect(status().isTooManyRequests()).andExpect(header().exists("Retry-After"));
+        logar("ivo.troca@exemplo.com", SENHA, "10.11.0.2").andExpect(status().isTooManyRequests());
+    }
+
+    private ResultActions trocarSenha(String auth, String atual) throws Exception {
+        return mockMvc.perform(put("/users/me/password")
+                .header("Authorization", auth)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"currentPassword\": \"" + atual + "\", \"newPassword\": \"senha-nova-456\"}"));
     }
 
     @Test

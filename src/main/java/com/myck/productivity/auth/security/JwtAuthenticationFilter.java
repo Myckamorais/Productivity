@@ -1,6 +1,7 @@
 package com.myck.productivity.auth.security;
 
 import com.myck.productivity.auth.service.JwtService;
+import com.myck.productivity.auth.service.JwtService.ParsedToken;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -24,9 +25,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static final String BEARER_PREFIX = "Bearer ";
 
     private final JwtService jwtService;
+    private final PasswordChangeTokenCheck passwordChangeCheck;
 
-    public JwtAuthenticationFilter(JwtService jwtService) {
+    public JwtAuthenticationFilter(JwtService jwtService, PasswordChangeTokenCheck passwordChangeCheck) {
         this.jwtService = jwtService;
+        this.passwordChangeCheck = passwordChangeCheck;
     }
 
     @Override
@@ -35,7 +38,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         String header = request.getHeader("Authorization");
         if (header != null && header.startsWith(BEARER_PREFIX)) {
             try {
-                AuthenticatedUser user = jwtService.parse(header.substring(BEARER_PREFIX.length()).trim());
+                ParsedToken token = jwtService.parseToken(header.substring(BEARER_PREFIX.length()).trim());
+                // Token de antes da última troca de senha: tratado como inválido (401 nas rotas protegidas)
+                if (!passwordChangeCheck.isCurrent(token)) {
+                    throw new JwtException("Token emitido antes da última troca de senha.");
+                }
+                AuthenticatedUser user = token.user();
                 // Sem autoridades: ainda não há perfis. O construtor de 3 argumentos já marca como autenticado
                 var authentication = new UsernamePasswordAuthenticationToken(user, null, List.of());
                 authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
