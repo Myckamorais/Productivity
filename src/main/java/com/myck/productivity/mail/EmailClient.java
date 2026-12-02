@@ -34,6 +34,11 @@ public class EmailClient {
         JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
         requestFactory.setReadTimeout(Duration.ofSeconds(20));
         this.restClient = RestClient.builder().requestFactory(requestFactory).build();
+        if (properties.enabled()) {
+            // Só o tipo e o tamanho da chave, para conferir a configuração pelo log sem expor o segredo
+            log.info("Envio de e-mail pela Brevo ligado (chave {}; remetente {})",
+                    properties.keyFingerprint(), properties.fromEmail());
+        }
     }
 
     /** Diz se há chave e remetente configurados (sem eles, {@link #send} não envia nada). */
@@ -70,7 +75,7 @@ public class EmailClient {
             // A Brevo respondeu com erro (chave inválida, remetente não verificado...): status e resposta dela
             // ajudam no diagnóstico e não contêm o link, que só existe no corpo enviado
             throw new EmailException("Brevo recusou o e-mail: HTTP " + e.getStatusCode().value() + " "
-                    + e.getResponseBodyAsString());
+                    + e.getResponseBodyAsString() + " (chave " + properties.keyFingerprint() + ")");
         } catch (RuntimeException e) {
             // Falha de rede: só o tipo do erro, sem a mensagem original
             throw new EmailException("Falha ao enviar e-mail pela Brevo: " + e.getClass().getSimpleName());

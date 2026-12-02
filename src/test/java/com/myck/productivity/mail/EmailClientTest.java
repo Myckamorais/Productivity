@@ -88,6 +88,7 @@ class EmailClientTest {
                 .isInstanceOf(EmailClient.EmailException.class)
                 .hasMessageContaining("HTTP 401")
                 .hasMessageContaining("Key not found")
+                .hasMessageContaining("xkeysib-...")
                 // Nem a chave nem o conteúdo enviado (com o link) aparecem no erro
                 .hasMessageNotContaining(CHAVE)
                 .hasMessageNotContaining("link-secreto");
@@ -101,6 +102,27 @@ class EmailClientTest {
         assertThatThrownBy(() -> cliente.send("ana@exemplo.com", "Ana", "Assunto", "<p>x</p>", "x"))
                 .isInstanceOf(EmailClient.EmailException.class)
                 .hasMessageStartingWith("Falha ao enviar e-mail pela Brevo");
+    }
+
+    @Test
+    void deveLimparEspacosEAspasColadosJuntoComAChaveEORemetente() {
+        // Valor colado no painel da hospedagem com quebra de linha e aspas
+        cliente("  \"" + CHAVE + "\"\n", " 'naoresponda@exemplo.com' ")
+                .send("ana@exemplo.com", "Ana", "Assunto", "<p>x</p>", "x");
+
+        assertThat(chaveRecebida).isEqualTo(CHAVE);
+        assertThat((String) JsonPath.read(corpoRecebido, "$.sender.email")).isEqualTo("naoresponda@exemplo.com");
+    }
+
+    @Test
+    void deveDescreverAChaveSemExporOValor() {
+        assertThat(new MailProperties(CHAVE, "a@b.com", "x", apiUrl).keyFingerprint())
+                .isEqualTo("xkeysib-... com " + CHAVE.length() + " caracteres")
+                .doesNotContain("chave-de-teste");
+        assertThat(new MailProperties("semtraco", "a@b.com", "x", apiUrl).keyFingerprint())
+                .startsWith("formato desconhecido");
+        assertThat(new MailProperties("", "a@b.com", "x", apiUrl).keyFingerprint()).isEqualTo("ausente");
+        assertThat(new MailProperties(null, null, "x", apiUrl).keyFingerprint()).isEqualTo("ausente");
     }
 
     @Test
